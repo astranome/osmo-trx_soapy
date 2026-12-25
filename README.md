@@ -20,6 +20,25 @@ This library was used: https://github.com/pgreenland/SoapyPlutoSDR/tree/sdr_gadg
   
 "Osmocom_configs" - is not a part of OsmoTRX, this is my own Osmocom configs for running Voice and EGE base station.  
 
+"contrib/astra" - author's additions (not a part of OsmoTRX):
+USSD services and SMS broadcast for a small home GSM network on osmocom.
+
+- euse/osmo-euse-demo.c - patched osmo-euse-demo (from osmo-hlr sources):
+  config-driven USSD rules engine. Rules are read from /etc/euse/rules.conf
+  on every request (no recompile/restart needed): "code text <answer>" or
+  "code exec <command>", stdout goes to the phone, non-GSM7 chars sanitized,
+  wildcard fallback for unknown codes.
+- euse/rules.conf.example - annotated example of the rules file.
+- scripts/ - sample USSD backends: quote.sh (random quotes),
+  ussd_weather.sh (wttr.in weather).
+- sms/weatherSMS.sh - weather SMS broadcast to a subscriber list
+  via osmo-msc VTY (for cron).
+- HOWTO/ - two documents (in Russian): step-by-step USSD/EUSE setup guide
+  and a practical HOWTO covering the whole home GSM network
+  (USSD, SMS broadcast, osmo-trx-pluto notes).
+
+See HOWTO/ for full setup instructions.
+
   
 About OsmoTRX
 =============
