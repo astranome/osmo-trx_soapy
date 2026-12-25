@@ -346,7 +346,6 @@ uramdisk.image.gz (FAT32, /dev/mmcblk0p1).
    авторан молча не сработает (типичная грабля).
 4. В etc/osmo-trx-pluto.cfg: bind-ip оставить 192.168.1.10 (его
    раздаёт рамдиск), remote-ip изменить на IP вашего хоста с osmo-bts.
-5. На хосте в конфиге osmo-bts указать IP Плуто как remote addr TRX.
 
 autorun.sh (выполняется после подъёма рутфса):
 
@@ -399,6 +398,73 @@ stats reporter statsd
   enable
 ```
 
+#### Изменения на хосте: два файла при переходе на прошивку
+
+Трансивер теперь живёт на Плуто — хост запускает только osmo-bts-trx.
+Нужны две правки, обе до первого запуска:
+
+1. Скрипт запуска (tmux): закомментировать строку запуска
+   osmo-trx-soapy — трансивер на хосте больше не нужен:
+
+```bash
+# tmux send-keys -t \$SESSION:0.1 'DIR=.../Transceiver52M' Enter
+# tmux send-keys -t $SESSION:0.1 '$DIR/osmo-trx-soapy -C $DIR/test1.cfg' Enter
+```
+
+(строка osmo-bts-trx остаётся активной).
+
+2. osmo-bts-trx.cfg: перенаправить TRX-адресацию на Плуто. Рабочий
+   конфиг (значения 192.168.1.55/.10 — ИЗМЕНИТЕ НА ВАШИ):
+
+```text
+!
+! OsmoBTS () configuration saved from vty
+!!
+!
+log stderr
+ logging color 1
+ logging print category-hex 0
+ logging print category 1
+ logging timestamp 1
+ logging print file basename last
+ logging print level 1
+ logging level rsl notice
+ logging level oml notice
+ logging level rll notice
+ logging level rr notice
+ logging level meas notice
+ logging level pag error
+ logging level l1c error
+ logging level l1p error
+ logging level dsp error
+ logging level abis error
+ logging level pcu error
+!
+line vty
+ no login
+!
+phy 0
+ osmotrx ip local 192.168.1.55    ! ИЗМЕНИТЕ НА ВАШ: IP хоста
+ osmotrx ip remote 192.168.1.10   ! IP Плуто с osmo-trx-pluto
+ instance 0
+  osmotrx tx-attenuation 1
+bts 0
+ band GSM900
+ ipa unit-id 901 0
+ oml remote-ip 127.0.0.1
+ gsmtap-sapi ccch
+ gsmtap-sapi pdtch
+ trx 0
+  phy 0 instance 0
+```
+
+ВАЖНО: менять нужно ОБА адреса. Грабля №3: remote заменили, а local
+оставили 127.0.0.1 — тогда osmo-bts-trx привяжет приёмные сокеты
+к loopback, и UDP-поток бёрстов с Плуто (он шлёт на remote-ip своего
+конфига, то есть на IP хоста) до BTS не дойдёт. Сеть «есть», но эхо
+и registration молчат. local на хосте должен совпадать с remote-ip
+в конфиге osmo-trx-pluto.cfg.
+
 #### Эксплуатация и замеры
 
 - Аптайм 10 суток непрерывно без падений (htop, 2026-12-25); работает
@@ -413,13 +479,8 @@ stats reporter statsd
 
 - [ ] Сравнить CPU/качество эха с osmo-trx-soapy на той же машине (atom).
 - [ ] Опробовать второй канал (chan 1) — двухчастотный конфиг.
-- [ ] Вариант для PlutoSDR Nano (без SD-слота) — описать отдельно.
+- [ ] Вариант для PlutoSDR Nano (без SD-слота): правленый autorun.sh +
+      zip с osmo-trx-pluto и библиотеками; либы распаковываются из
+      авторана в /tmp и раскладываются, рутфс не трогается. Подробно —
+      отдельный раздел 3.4 (материалы у автора HOWTO есть).
 
-
-
-## Что отложено
-
-- Тема самостоятельной регистрации трубок в HLR DB (IMEI-механизм) — убрана
-  из текущего плана до лучших времён. Известно: механизм написан, телефоны
-  появляются в HLR DB при проходе мимо БС; вопрос «зачем и почему» открыт.
-- Голос/SIP (Asterisk, osmo-sip-connector) — отложен, будет после USSD/SMS.
