@@ -311,12 +311,13 @@ crontab -e
   https://github.com/Manawyrm/osmo-trx-pluto-fw
 - исходники osmo-trx-pluto: https://github.com/Manawyrm/osmo-trx-pluto
 - buildroot для прошивки: https://github.com/Manawyrm/osmo-trx-pluto-buildroot
-- рабочий ramdisk (проверенный вариант) — выложен в наш репозиторий,
-  см. примечание в конце главы.
+- рабочий ramdisk (проверенный вариант, от Алексея @OborotBolta) —
+  в нашем репозитории: contrib/astra/pluto/uramdisk.image.gz
+  (там же SD-набор PlutoSkyManawyrm в contrib/astra/pluto/SD_Pluto_Sky/
+  и файлы для jffs2 в contrib/astra/pluto/jffs2/)
 
-Рабочий ramdisk прислал и отладил @OborotBolta, —
-в нём уже собраны osmo-trx-pluto и все нужные библиотеки, IP Плуто
-(192.168.1.10) назначается автоматически.
+В ramdisk уже собраны osmo-trx-pluto и все нужные библиотеки,
+IP Плуто (192.168.1.10) назначается автоматически.
 
 Важно от автора fw: это сильно модифицированный форк osmo-trx, EDGE и
 декодер Витерби не работают — в конфиге обязательны `egprs disable` и
@@ -352,6 +353,68 @@ autorun.sh (выполняется после подъёма рутфса):
 ```sh
 #!/bin/sh
 /opt/osmo-trx-pluto.sh
+```
+
+/opt/osmo-trx-pluto.sh — watchdog-цикл (Buildroot без systemd, поэтому
+while true + sleep 5):
+
+```sh
+#!/bin/sh
+while true
+do
+        /usr/bin/osmo-trx-pluto -C /mnt/jffs2/etc/osmo-trx-pluto.cfg
+        sleep 5
+done
+```
+
+#### Конфиг /mnt/jffs2/etc/osmo-trx-pluto.cfg (рабочий, с пояснениями)
+
+```text
+log stderr
+ logging filter all 1
+ logging color 1
+ logging print category 1
+ logging timestamp 0
+ logging print file basename last
+ logging print level 1
+ logging level set-all notice
+line vty
+ no login
+cpu-sched
+ policy rr 18
+trx
+ bind-ip 192.168.1.10      ! IP Плуто, раздаётся рамдиском автоматически
+ remote-ip 192.168.1.55     ! ИЗМЕНИТЕ НА ВАШ: IP хоста с osmo-bts-trx
+ tx-sps 4                   ! 4sps — штатный режим этого форка
+ rx-sps 4
+ egprs disable              ! обязательно, см. предупреждение автора fw
+ viterbi-eq disable         ! обязательно, см. предупреждение автора fw
+ chan 0                     ! одна несущая (ARFCN)
+stats interval 10
+stats reporter statsd
+  remote-ip 127.0.0.1
+  remote-port 9125
+  level global
+  no prefix
+  enable
+```
+
+#### Эксплуатация и замеры
+
+- Аптайм 10 суток непрерывно без падений (htop, 2026-12-25); работает
+  в такой конфигурации около полугода.
+- CPU: суммарно ~72% (потоки trx: ~100%, 39%, 34%, 17%, 10%),
+  память 22.7 МБ из 100 МБ — запас есть.
+- Частота опорника: на современных Плуто стоит TCXO и частоту он держит
+  неплохо; начальная неточность гасится однократно через xo_correction
+  в u-boot env (после прогрева 30+ минут).
+
+### 3.3. Что осталось по osmo-trx-pluto
+
+- [ ] Сравнить CPU/качество эха с osmo-trx-soapy на той же машине (atom).
+- [ ] Опробовать второй канал (chan 1) — двухчастотный конфиг.
+- [ ] Вариант для PlutoSDR Nano (без SD-слота) — описать отдельно.
+
 
 
 ## Что отложено
