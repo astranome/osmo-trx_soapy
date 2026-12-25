@@ -300,14 +300,59 @@ crontab -e
   SoapySDR в цепочке не нужен.
 - Ожидается существенная разгрузка CPU на atom-машине.
 
-### 3.2. TODO — заполнить при внедрении
+### 3.2. Как это сделано (рабочая схема)
 
-- [ ] Репозиторий/коммит, с которого собирали (записать URL и версию).
-- [ ] Зависимости сборки (libiio, libad9361-dev, и что ещё потребовалось).
-- [ ] Конфиг osmo-trx-pluto (device args, sample rate, каналы).
-- [ ] Правки osmo-bts-trx (если потребовались) и osmo-bsc.
-- [ ] Замеры CPU до/после (top/htop скриншоты или числа).
-- [ ] Заметные отличия поведения (задержка, качество эха, пропускная способность).
+Итого решено: osmo-trx НЕ собираем сами — берём готовую прошивку.
+
+Источники:
+- проект: PlutoSDR 2G/GSM Transceiver (osmo-trx-pluto, libiio/libad9361,
+  без SoapySDR)
+- прошивка (ramdisk с osmo-trx-pluto внутри):
+  https://github.com/Manawyrm/osmo-trx-pluto-fw
+- исходники osmo-trx-pluto: https://github.com/Manawyrm/osmo-trx-pluto
+- buildroot для прошивки: https://github.com/Manawyrm/osmo-trx-pluto-buildroot
+- рабочий ramdisk (проверенный вариант) — выложен в наш репозиторий,
+  см. примечание в конце главы.
+
+Рабочий ramdisk прислал и отладил @OborotBolta, —
+в нём уже собраны osmo-trx-pluto и все нужные библиотеки, IP Плуто
+(192.168.1.10) назначается автоматически.
+
+Важно от автора fw: это сильно модифицированный форк osmo-trx, EDGE и
+декодер Витерби не работают — в конфиге обязательны `egprs disable` и
+`viterbi-eq disable`. Тайминги в порядке — проверено на трёх Плуто.
+
+Подходит для плат с SD-слотом: Pluto+ ("Плуто Плюс"), PlutoSky, LibreSDR.
+
+#### Загрузка и авторан
+
+Загрузчик Zynq однозначен: выбран источник SD — ищет загрузку только там,
+QSPI не участвует. С SD берутся ровно три файла: devicetree.dtb, uImage,
+uramdisk.image.gz (FAT32, /dev/mmcblk0p1).
+
+Рамдиск неизменяемый (он и не нужен): всё хозяйство живёт в /mnt/jffs2 —
+это раздел QSPI-флешки Плуто, смонтированный как каталог. Переживает
+перезагрузку и правится через WinSCP/MobaXterm.
+
+#### Установка
+
+1. SD-карту в кардридер, на ПК с Windows (или Linux) заменить
+   uramdisk.image.gz на файл из прошивки Манавирма. Стоковый сохранить
+   в папке Stock (на проверенной SD он там и лежит).
+2. Загрузить Плуто с SD, зайти по SSH и через WinSCP/MobaXterm залить
+   в /mnt/jffs2: autorun.sh, GSM.ftr, gsmfir.sh, etc/osmo-trx-pluto.cfg.
+3. ОБЯЗАТЕЛЬНО: chmod +x /mnt/jffs2/autorun.sh — без права на запуск
+   авторан молча не сработает (типичная грабля).
+4. В etc/osmo-trx-pluto.cfg: bind-ip оставить 192.168.1.10 (его
+   раздаёт рамдиск), remote-ip изменить на IP вашего хоста с osmo-bts.
+5. На хосте в конфиге osmo-bts указать IP Плуто как remote addr TRX.
+
+autorun.sh (выполняется после подъёма рутфса):
+
+```sh
+#!/bin/sh
+/opt/osmo-trx-pluto.sh
+
 
 ## Что отложено
 
