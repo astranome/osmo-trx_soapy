@@ -1,0 +1,14 @@
+# USSD rules for osmo-euse-demo
+# Each line: <code> text <answer>
+#            <code> exec <command>
+# Unknown codes fall to the wildcard "*" rule (optional but recommended).
+#
+# NOTE: paths below point to the author's working directory /root/VOICE.
+# Replace them with your own script locations.
+
+*102# exec curl -s -m 5 'wttr.in/Bryansk?format=%C+%7C+%t+%7C+wind+%w+%7C+hum+%h'
+*103# exec /usr/local/bin/quote.sh
+*100# text Welcome to my own GSM network!
+*104# text Test OK
+
+* text Unknown USSD code
