@@ -1,3 +1,28 @@
+> ## 🇷🇺 Что добавлено в этом форке (см. `contrib/astra/`)
+>
+> Форк содержит **полностью рабочую домашнюю GSM-станцию** (BSC+MSC+BTS)
+> с дополнительными сервисами поверх Osmocom-стека:
+>
+> - **USSD-сервисы** через внешний EUSE: справочник абонентов, цитаты,
+>   шаблон для своих правил — движок с hot-reload конфига.
+>   Полностью: [contrib/astra/HOWTO/HOWTO_gsm_network.md, глава 1](contrib/astra/HOWTO/HOWTO_gsm_network.md)
+> - **SMS-рассылки** (погода и др.) через VTY osmo-msc, по cron.
+>   Глава 2 того же HOWTO.
+> - **Переход на нативный osmo-trx-pluto** (прошивка Manawyrm):
+>   готовый ramdisk, SD-набор для PlutoSky, файлы для jffs2, конфиги —
+>   всё лежит в [contrib/astra/pluto/](contrib/astra/pluto/),
+>   инструкция — глава 3 HOWTO. Проверено полугодом работы.
+>
+> **Начните отсюда: [contrib/astra/HOWTO/HOWTO_gsm_network.md](contrib/astra/HOWTO/HOWTO_gsm_network.md)**
+>
+> *(всё написано на русском)*
+
+---
+
+*(ниже — оригинальный README форка iliasam)*
+
+
+
 This is a fork of OsmoTRX - https://github.com/osmocom/osmo-trx  
 with added support of the SoapySDR  
 See this article (in Russian): https://habr.com/ru/articles/1017672/  
