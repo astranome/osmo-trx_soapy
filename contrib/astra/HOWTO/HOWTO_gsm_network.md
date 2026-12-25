@@ -479,8 +479,124 @@ bts 0
 
 - [ ] Сравнить CPU/качество эха с osmo-trx-soapy на той же машине (atom).
 - [ ] Опробовать второй канал (chan 1) — двухчастотный конфиг.
-- [ ] Вариант для PlutoSDR Nano (без SD-слота): правленый autorun.sh +
-      zip с osmo-trx-pluto и библиотеками; либы распаковываются из
-      авторана в /tmp и раскладываются, рутфс не трогается. Подробно —
-      отдельный раздел 3.4 (материалы у автора HOWTO есть).
+- [x] Вариант для PlutoSDR Nano — см. 3.4 (проверен в обоих вариантах;
+      сам Nano уже передан, раздел — рабочая заготовка).
 
+### 3.4. Вариант для PlutoSDR Nano (без SD-слота)
+
+У Nano нет SD-слота: загрузка только из QSPI. Пересобирать прошивку
+не нужно — рутфс не трогаем вовсе. Всё хозяйство кладём в /mnt/jffs2,
+а при каждой загрузке стоковый init выполняет наш правленый
+/mnt/jffs2/autorun.sh.
+
+Файлы лежат в репозитории (contrib/astra/pluto/nano/):
+
+- autorun.sh            — вариант 1: работа по USB (RNDIS);
+- osmo-libs.tar.gz      — библиотеки для запуска osmo-trx-pluto;
+- osmo-trx-pluto.zip    — бинарник (~120 КБ);
+- osmo-trx-pluto.cfg    — конфиг (IP подставляется на лету);
+- Eth0/                 — полный набор для ethernet-режима
+                          (свой autorun.sh, libs, zip, cfg).
+
+Логика авторана:
+
+1. Библиотеки из архива распаковываются в /usr/lib. Рутфс живёт
+   в RAM, поэтому при перезагрузке libs исчезают — и честно
+   распаковываются заново при следующем старте. Во флешку ничего
+   не пишем.
+2. Бинарник распаковывается из zip в /tmp (unzip -p; если не вышел —
+   unzip -o), chmod +x.
+3. Выбор варианта РУЧНОЙ, автопереключения нет: вытаскивание
+   ethernet-свистка из USB режим само не переключает (проверено).
+   Работаем по USB (RNDIS) — вариант 1; работаем по ethernet —
+   вариант 2 (Eth0/autorun.sh).
+4. Старт с логом в /tmp/autorun.log (tmpfs — QSPI не изнашивается):
+   там режим, rc распаковки libs, pid и вывод ps.
+
+ВАЖНО: материал проверен на живом Nano в обоих вариантах; после
+проверки сам Nano передан дальше — раздел остаётся как рабочая
+заготовка для владельцев Nano.
+
+Вариант 1 — USB/RNDIS (contrib/astra/pluto/nano/autorun.sh):
+
+```sh
+#!/bin/sh
+LOG=/tmp/autorun.log
+{
+echo "=== autorun start ==="
+killall osmo-trx-pluto 2>/dev/null
+
+tar -xaf /mnt/jffs2/osmo-libs.tar.gz -C /usr/lib 2>/dev/null || \
+  gunzip -c /mnt/jffs2/osmo-libs.tar.gz | tar -xf - -C /usr/lib
+echo "libs rc=\$?"
+
+unzip -p /mnt/jffs2/osmo-trx-pluto.zip > /tmp/osmo-trx-pluto 2>/dev/null
+[ -s /tmp/osmo-trx-pluto ] || unzip -o /mnt/jffs2/osmo-trx-pluto.zip -d /tmp/
+chmod +x /tmp/osmo-trx-pluto
+
+/tmp/osmo-trx-pluto -C /mnt/jffs2/osmo-trx-pluto.cfg &
+echo "pid=$!"
+
+sleep 3
+ps | grep osmo-trx | grep -v grep
+} > $LOG 2>&1
+```
+
+Вариант 2 — ethernet (contrib/astra/pluto/nano/Eth0/autorun.sh,
+проверен в ethernet-режиме; переключатель USB-ролей внутри — рабочая
+заготовка, при неиспользуемом RNDIS не мешает):
+
+```sh
+#!/bin/sh
+LOG=/tmp/autorun.log
+{
+echo "=== autorun start ==="
+killall osmo-trx-pluto 2>/dev/null
+
+# --- 0. выбор режима: host (свисток) или gadget (RNDIS) ---
+mount -t debugfs none /sys/kernel/debug 2>/dev/null
+echo host > /sys/kernel/debug/usb/ci_hdrc.0/role
+i=0; while [ $i -lt 10 ]; do [ -e /sys/class/net/eth0 ] && break; sleep 1; i=$((i+1)); done
+
+if [ -e /sys/class/net/eth0 ]; then
+  ifconfig eth0 192.168.1.200 netmask 255.255.255.0 up
+  BIND=192.168.1.200;  REMOTE=192.168.1.55     # ИЗМЕНИТЕ НА ВАШ: IP хоста
+  MODE=ethernet
+else
+  echo gadget > /sys/kernel/debug/usb/ci_hdrc.0/role
+  BIND=192.168.2.1;    REMOTE=192.168.2.10     # RNDIS
+  MODE=rndis
+fi
+echo "mode=$MODE"
+
+# --- 1. библиотеки ---
+tar -xaf /mnt/jffs2/osmo-libs.tar.gz -C /usr/lib 2>/dev/null || \
+  gunzip -c /mnt/jffs2/osmo-libs.tar.gz | tar -xf - -C /usr/lib
+echo "libs rc=$?"
+
+# --- 2. бинарник ---
+unzip -p /mnt/jffs2/osmo-trx-pluto.zip > /tmp/osmo-trx-pluto 2>/dev/null
+[ -s /tmp/osmo-trx-pluto ] || unzip -o /mnt/jffs2/osmo-trx-pluto.zip -d /tmp/
+chmod +x /tmp/osmo-trx-pluto
+
+# --- 3. конфиг-копия с IP под режим ---
+sed -e "s/^ bind-ip .*/ bind-ip $BIND/" \
+    -e "s/^ remote-ip .*/ remote-ip $REMOTE/" \
+    /mnt/jffs2/osmo-trx-pluto.cfg > /tmp/osmo-trx-pluto.cfg
+grep -E "bind-ip|remote-ip" /tmp/osmo-trx-pluto.cfg
+
+# --- 4. старт ---
+/tmp/osmo-trx-pluto -C /tmp/osmo-trx-pluto.cfg &
+echo "pid=$!"
+
+sleep 3
+ps | grep osmo-trx | grep -v grep
+} > $LOG 2>&1
+```
+
+ОТЛИЧИЯ от схемы 3.2 (PlutoSky): конфиг не в /mnt/jffs2/etc/, а рядом;
+бинарник не в прошивке, а в zip; watchdog-цикла нет — запуск
+однократный (в 3.2 — while true + sleep 5).
+
+Диагностика: cat /tmp/autorun.log — там режим, rc распаковки libs,
+pid и вывод ps. Если процесса нет — смотреть лог, а не гадать.
